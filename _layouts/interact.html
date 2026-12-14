@@ -312,6 +312,12 @@ layout: default
 }
 .tiles-grid.show-captions .tile-caption .tile-metric { visibility: visible; }
 
+.title-short { display: none; }
+@media screen and (max-width: 767px) {
+    .title-full  { display: none; }
+    .title-short { display: inline; }
+}
+
 /* ============================================================
    DRAG GHOST
    ============================================================ */
@@ -788,6 +794,20 @@ var ETHNIC_RESPONSES = [
     return n !== null ? '$' + n.toFixed(2) : null;
   }
 
+  /*
+   * Card title markup. For titles containing "/", returns both the full
+   * title and the text before the first "/"; CSS picks which one shows.
+   * Titles without "/" are returned unchanged.
+   */
+  function titleMarkup(title) {
+    var t = String(title || '');
+    var cut = t.indexOf('/');
+    if (cut < 0) return esc(t);
+    var short = t.slice(0, cut).trim() || t;
+    return '<span class="title-full">'  + esc(t)     + '</span>' +
+           '<span class="title-short">' + esc(short) + '</span>';
+  }
+
   function thumbSrc(fn) {
     if (!fn || !fn.trim()) return '';
     return IMG_SMALL + fn.trim().replace(/\.(png|gif|webp|jpeg)$/i, '.jpg');
@@ -1056,7 +1076,7 @@ var ETHNIC_RESPONSES = [
       cap.className = 'tile-caption';
       cap.setAttribute('aria-hidden', 'true');
       cap.innerHTML =
-        '<strong>' + esc(item.title) + '</strong>' +
+        '<strong>' + titleMarkup(item.title) + '</strong>' +
         '<span class="tile-metric">' + esc(metricLabel || '\u00a0') + '</span>';
       btn.appendChild(cap);
 
@@ -1246,7 +1266,7 @@ var ETHNIC_RESPONSES = [
     card.appendChild(iw);
 
     var t = document.createElement('div');
-    t.className = 'dz-card-title'; t.textContent = item.title;
+    t.className = 'dz-card-title'; t.innerHTML = titleMarkup(item.title);
     card.appendChild(t);
 
     var tint = document.createElement('div');
