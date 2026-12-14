@@ -2,49 +2,6 @@
 """
 export_no_images.py — University of Idaho ETD-Compliant Thesis Exporter
 =========================================================================
-Generates a print-ready PDF from a CollectionBuilder-style Jekyll project.
-
-IMAGE-FREE VARIANT
--------------------
-This version omits every embedded figure image from the output PDF.
-Everything else is unchanged: figure numbering, figure captions, the
-List of Figures, chapter text, Table of Contents, Literature Cited,
-Technical Notes, page numbering, and all formatting rules below still
-work exactly as in the original script — only the picture itself is
-left out of each figure block, so the file is much smaller and can be
-produced without needing the /objects image files at all.
-
-Document order
---------------
-PRELIMINARY  (lowercase roman numerals, top-right, followed by period)
-  Title Page       — no page number
-  Abstract         — i.
-  Acknowledgments  — ii.
-  List of Figures  — iii.
-  Table of Contents— iv.
-
-MAIN CONTENT  (arabic numerals, top-right, followed by period)
-  Chapter 1–N      — 1. 2. 3. …
-  Literature Cited — continues
-  Technical Notes  — continues
-
-Formatting rules (UI Graduate School Thesis Handbook)
-  Margins : left 1.25", right/top/bottom 1.0"
-  Font    : Times-Roman/Bold, 11 pt body, 14 pt headings, 9 pt captions
-  Leading : 1.5× (16.5 pt body), single-spaced captions & bibliography
-  Color   : black text only
-  Images  : OMITTED in this variant (captions are retained; see note above)
-
-Usage
------
-  python export_no_images.py [project_dir] [output.pdf]
-  python export_no_images.py /path/to/make_believe thesis_export.pdf
-
-Dependencies
-------------
-  pip install reportlab pyyaml markdown pillow
-  (Pillow is kept as an optional dependency for compatibility with the
-   original script, but is not actually used since no images are embedded.)
 """
 
 import os
@@ -215,20 +172,75 @@ class ThesisExporter:
         else:
             print(f"Warning: citation.csv not found at {citation_path}")
 
-        # Essays — load in filesystem order, then sort by front-matter 'order'
+        # Essays — load in filesystem order, then sort by front-matter 'order'.
+        # Interstitial visualizations (layout: inter_vis) are web-only preludes
+        # between chapters, so they are skipped here. This mirrors the filter
+        # in _layouts/home-essay.html, which leaves them out of the site TOC.
+        # Chapters are then numbered 1..N by their position among the
+        # remaining (real) chapters.
         essay_dir = self.base_path / "_essay"
+        skipped: List[str] = []
         for essay_file in sorted(essay_dir.glob("*.md")):
             with open(essay_file, 'r', encoding='utf-8') as fh:
                 raw = unicodedata.normalize('NFC', fh.read())
             parts = raw.split('---', 2)
-            fm    = yaml.safe_load(parts[1]) if len(parts) > 1 else {}
+            fm    = (yaml.safe_load(parts[1]) or {}) if len(parts) > 1 else {}
             body  = parts[2].strip()         if len(parts) > 2 else raw.strip()
+
+            if str(fm.get('layout', '')).strip() == 'inter_vis':
+                skipped.append(essay_file.name)
+                continue
+
             self.essays.append({
-                'title'  : fm.get('title',  essay_file.stem),
-                'order'  : fm.get('order',  99),
-                'content': body,
+                'title'      : fm.get('title',  essay_file.stem),
+                'order'      : fm.get('order',  99),
+                'chap_number': fm.get('chap_number'),
+                'file'       : essay_file.name,
+                'content'    : body,
             })
         self.essays.sort(key=lambda e: e['order'])
+
+        if skipped:
+            print(f"  Skipped {len(skipped)} inter_vis entr"
+                  f"{'y' if len(skipped) == 1 else 'ies'}: {', '.join(skipped)}")
+        print(f"  Exporting {len(self.essays)} chapter(s):")
+        for i, essay in enumerate(self.essays, 1):
+            print(f"    Chapter {i}: {essay['title']}  ({essay['file']})")
+            cn = essay['chap_number']
+            if cn is not None and str(cn).strip() != str(i):
+                print(f"    Note: {essay['file']} has chap_number {cn}, "
+                      f"but is exported as Chapter {i}.")
+
+        # List of Figures — only the figures that actually appear in the
+        # exported chapters, in the order they first appear. Figures used
+        # only in skipped inter_vis entries are left out, so the List of
+        # Figures stays in step with the figure numbers in the text.
+        used_ids: List[str] = []
+        for essay in self.essays:
+            for obj_id in self._trigger_ids(essay['content']):
+                if obj_id in self.metadata_lookup and obj_id not in used_ids:
+                    used_ids.append(obj_id)
+        unused = len(self.metadata_lookup) - len(used_ids)
+        self.ordered_figures = [self.metadata_lookup[i] for i in used_ids]
+        if unused > 0:
+            print(f"  Note: {unused} item(s) in the metadata CSV are not "
+                  f"referenced in any chapter and are left out of the "
+                  f"List of Figures.")
+
+    # Matches the object id in a CollectionBuilder trigger tag, e.g.
+    #   {% include trigger.html id: "make_believe_001" %}
+    #   {% include trigger.html id="make_believe_001" %}
+    TRIGGER_ID_RE = re.compile(r"id\s*[:=]\s*['\"]?([a-zA-Z0-9_-]+)['\"]?")
+
+    @classmethod
+    def _trigger_ids(cls, text: str) -> List[str]:
+        """Return the object ids of all trigger tags in text, in order."""
+        ids = []
+        for tag in re.findall(r'\{%.*?%\}', text, flags=re.DOTALL):
+            m = cls.TRIGGER_ID_RE.search(tag)
+            if m:
+                ids.append(m.group(1))
+        return ids
 
     def _load_page_md(self, filename: str) -> str:
         """Return the body text of a pages/ markdown file (front matter stripped)."""
@@ -479,7 +491,7 @@ class ThesisExporter:
                 continue
 
             if part.startswith('{%'):
-                id_match = re.search(r"id:\s*['\"]?([a-zA-Z0-9_-]+)['\"]?", part)
+                id_match = self.TRIGGER_ID_RE.search(part)
                 if id_match:
                     fig = self._make_figure(id_match.group(1))
                     if fig:

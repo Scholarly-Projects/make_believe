@@ -9,5 +9,7 @@ python renumber_citations.py
 
 python export.py
 
+python export_no_images.py
+
 deactivate
 
