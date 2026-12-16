@@ -36,6 +36,8 @@ Contrary to both local booster narratives and traditional understandings of the 
 
 {% trigger type: image id: make_believe_004 action: end zoom: coordinates: %}
 
+To support this argument, the thesis begins with an international perspective, establishing the historical contexts of both the United States and the Netherlands at the time of Spokane's founding. It then examines the development of American railroads to explain why the region attracted attention as a prospective boomtown and speculative international investment. After establishing the key figures and businesses involved in this history, the thesis shifts to a cultural focus, exploring how these transnational relationships shaped the ways Spokane residents and business leaders expressed their American identities. These expressions are documented through public performances and material culture, including parades, fairs, advertising, architecture, and costume.
+
 ---
 
 {% trigger type: image id: make_believe_005 action: start zoom: coordinates: %}
